@@ -1,0 +1,495 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Hungarian Algorithm — Bước-đi-bước (Interactive)</title>
+  <style>
+    :root{
+      --bg:#071023; --card:#0b1220; --muted:#9fb3c8; --accent:#06b6d4; --accent-2:#10b981; --panel:#071827; --text:#e6eef6;
+    }
+    *{box-sizing:border-box}
+    body{margin:0;font-family:Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue';background:linear-gradient(180deg,#021024 0%, #071022 100%);color:var(--text);padding:28px}
+    .app{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:1fr 360px;gap:20px}
+    header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+    h1{font-size:20px;margin:0}
+    .lead{color:var(--muted);font-size:13px}
+    .card{background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));padding:16px;border-radius:12px;box-shadow:0 8px 30px rgba(2,6,23,0.6)}
+    .controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+    input[type=number], textarea, select{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--text);padding:8px;border-radius:8px}
+    textarea{min-height:86px;width:100%;resize:vertical}
+    button{background:var(--accent);border:none;padding:10px 12px;border-radius:10px;color:#012226;font-weight:700;cursor:pointer}
+    button.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--text)}
+    .matrix-area{display:flex;gap:16px;align-items:flex-start}
+    .matrix-box{min-width:240px}
+    table.matrix{border-collapse:collapse;width:100%}
+    table.matrix th, table.matrix td{border:1px solid rgba(255,255,255,0.06);padding:8px;text-align:center;min-width:44px}
+    table.matrix th{background:rgba(255,255,255,0.02);font-weight:700}
+    td.star{background:linear-gradient(180deg, rgba(16,185,129,0.20), rgba(16,185,129,0.10));border:1px solid rgba(16,185,129,0.22)}
+    td.prime{background:linear-gradient(180deg, rgba(6,182,212,0.18), rgba(6,182,212,0.08));border:1px solid rgba(6,182,212,0.12)}
+    td.covered{background:rgba(6,182,212,0.15) !important;}
+    /* hàng/cột che => tô nền đậm hơn */
+    .row-covered td{background:rgba(6,182,212,0.25) !important;}
+    .col-header-covered{background:rgba(6,182,212,0.35) !important;font-weight:700;}
+    .log{background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.01));padding:12px;border-radius:10px;max-height:420px;overflow:auto;color:var(--muted);font-size:13px}
+    .footer{color:var(--muted);font-size:13px;margin-top:8px}
+    .top-controls{display:flex;gap:8px;align-items:center}
+    .btn-danger{background:#ef4444;color:white}
+    @media (max-width:980px){.app{grid-template-columns:1fr}}
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div>
+      <header>
+        <div>
+          <h1>Thuật toán Hungarian — Bước-đi-bước</h1>
+          <div class="lead">Minh họa: giảm hàng, giảm cột, gắn star/prime, augmenting path, điều chỉnh, tối ưu.</div>
+        </div>
+        <div class="top-controls">
+          <button id="autoBtn" class="ghost">Chạy tự động</button>
+          <button id="resetBtn">Đặt lại</button>
+        </div>
+      </header>
+
+      <div class="card">
+        <div class="controls">
+          <label style="flex:1">
+            Ma trận chi phí (dấu cách phân cột, xuống dòng phân hàng):
+            <textarea id="inputMatrix">48 30 47
+29 29 23
+29 45 40</textarea>
+          </label>
+          <div style="width:220px;display:flex;flex-direction:column;gap:8px">
+            <label>Kích thước (n×n): <input id="nInput" type="number" min="2" max="10" value="3"/></label>
+            <div style="display:flex;gap:8px">
+              <button id="initBtn">Khởi tạo</button>
+              <button id="randBtn" class="ghost">Ngẫu nhiên</button>
+            </div>
+            <div style="display:flex;gap:8px">
+              <button id="stepBtn" class="ghost">Bước tiếp</button>
+              <button id="fullBtn" class="ghost">Chạy nhanh</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="matrix-area">
+          <div class="matrix-box card" style="flex:1">
+            <div id="origTitle"><strong>Ma trận gốc</strong></div>
+            <div id="origMatrix"></div>
+          </div>
+
+          <div class="matrix-box card" style="flex:1">
+            <div id="workTitle"><strong>Ma trận làm việc</strong></div>
+            <div id="workMatrix"></div>
+          </div>
+        </div>
+
+        <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+          <div class="footer">Chú thích: ô xanh lá = star (đã gán), ô xanh dương = prime, ô mờ = hàng/cột bị che.</div>
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <div style="font-weight:700">Trạng thái & Log</div>
+          <button id="exportBtn" class="ghost">Xuất kết quả</button>
+        </div>
+        <div id="log" class="log"></div>
+      </div>
+
+      <div class="card" style="margin-top:12px">
+        <div style="font-weight:700;margin-bottom:8px">Tóm tắt kết quả</div>
+        <div id="result" class="lead">Chưa có kết quả</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // State
+    let matrix = [], mat = [], n = 0;
+    let marks = [], coveredRows = [], coveredCols = [];
+    let phase = 'idle', primePos = null, autoTimer = null;
+
+    // New vars for stepwise covering
+    let coverColsList = [], coverColsIdx = 0;
+    let pendingCoverRow = null, pendingUncoverCol = null, coverRowSub = 0;
+
+    const origMatrixEl = document.getElementById('origMatrix');
+    const workMatrixEl = document.getElementById('workMatrix');
+    const logEl = document.getElementById('log');
+    const resultEl = document.getElementById('result');
+
+    function uiLog(msg){
+      const t = new Date().toLocaleTimeString();
+      logEl.innerHTML = `<div><strong>[${t}]</strong> ${msg}</div>` + logEl.innerHTML;
+    }
+
+    function parseInput(){
+      const txt = document.getElementById('inputMatrix').value.trim();
+      const lines = txt.split('\n').map(L=>L.trim()).filter(L=>L.length>0);
+      const arr = lines.map(L=>L.split(/\s+/).map(x=>parseFloat(x)));
+      return arr;
+    }
+
+    function init(){
+      const arr = parseInput();
+      n = arr.length;
+      matrix = arr.map(r=>r.slice());
+      mat = arr.map(r=>r.slice());
+      marks = Array.from({length:n},()=>Array(n).fill(0));
+      coveredRows = Array(n).fill(false);
+      coveredCols = Array(n).fill(false);
+      phase = 'row_reduce';
+      primePos = null;
+      coverColsList = []; coverColsIdx = 0;
+      pendingCoverRow = null; pendingUncoverCol = null; coverRowSub = 0;
+      uiLog('Khởi tạo ma trận '+n+'×'+n);
+      resultEl.innerHTML = 'Đang chờ...';
+      renderAll();
+    }
+
+    function renderAll(){ renderOriginal(); renderWork(); }
+
+    // render original also highlights starred cells (nếu có)
+    function renderOriginal(){
+      let html = '<table class="matrix"><tr><th></th>' + Array.from({length:n},(_,j)=>`<th>C${j+1}</th>`).join('') + '</tr>';
+      for(let i=0;i<n;i++){
+        html += `<tr><th>H${i+1}</th>`;
+        for(let j=0;j<n;j++){
+          const cls = marks[i] && marks[i][j]===1 ? 'star' : '';
+          html += `<td class="${cls}">${matrix[i][j]}</td>`;
+        }
+        html += '</tr>';
+      }
+      html += '</table>';
+      origMatrixEl.innerHTML = html;
+    }
+
+    function renderWork(){
+      let html = '<table class="matrix"><tr><th></th>' + Array.from({length:n},(_,j)=>`<th class="${coveredCols[j]? 'col-header-covered':''}">C${j+1}</th>`).join('') + '</tr>';
+      for(let i=0;i<n;i++){
+        html += `<tr class="${coveredRows[i]? 'row-covered':''}"><th>H${i+1}</th>`;
+        for(let j=0;j<n;j++){
+          const v = mat[i][j];
+          const cls = marks[i] && marks[i][j]===1 ? 'star' : (marks[i] && marks[i][j]===2 ? 'prime' : '');
+          const coveredCls = (coveredRows[i]||coveredCols[j])? 'covered' : '';
+          html += `<td class="${cls} ${coveredCls}">${v}</td>`;
+        }
+        html += '</tr>';
+      }
+      html += '</table>';
+      workMatrixEl.innerHTML = html;
+    }
+
+    // Hungarian primitives (with Vietnamese logs)
+    function rowReduce(){
+      for(let i=0;i<n;i++){
+        const mn = Math.min(...mat[i]);
+        for(let j=0;j<n;j++) mat[i][j] -= mn;
+      }
+      uiLog('Đã giảm hàng (trừ giá trị nhỏ nhất mỗi hàng).');
+    }
+
+    function colReduce(){
+      for(let j=0;j<n;j++){
+        let mn = Infinity;
+        for(let i=0;i<n;i++) mn = Math.min(mn, mat[i][j]);
+        for(let i=0;i<n;i++) mat[i][j] -= mn;
+      }
+      uiLog('Đã giảm cột (trừ giá trị nhỏ nhất mỗi cột).');
+    }
+
+    function initialStarZeros(){
+      marks = Array.from({length:n},()=>Array(n).fill(0));
+      const rowHas = Array(n).fill(false);
+      const colHas = Array(n).fill(false);
+      for(let i=0;i<n;i++){
+        for(let j=0;j<n;j++){
+          if(mat[i][j]===0 && !rowHas[i] && !colHas[j]){
+            marks[i][j]=1; rowHas[i]=true; colHas[j]=true;
+          }
+        }
+      }
+      uiLog('Gắn star cho một số số 0 (chiến lược greedy).');
+    }
+
+    // Prepare list of columns that contain starred zeros (for stepwise covering)
+    function prepareCoverColsList(){
+      coverColsList = [];
+      for(let j=0;j<n;j++){
+        for(let i=0;i<n;i++){
+          if(marks[i][j]===1){ coverColsList.push(j); break; }
+        }
+      }
+      // remove duplicates (shouldn't be any) and reset idx
+      coverColsList = Array.from(new Set(coverColsList));
+      coverColsIdx = 0;
+      uiLog('Chuẩn bị che từng cột chứa star: ' + (coverColsList.length? coverColsList.map(c=>'C'+(c+1)).join(', ') : '(không có cột)'));
+    }
+
+    function findUncoveredZero(){
+      for(let i=0;i<n;i++){
+        if(coveredRows[i]) continue;
+        for(let j=0;j<n;j++){
+          if(coveredCols[j]) continue;
+          if(mat[i][j]===0) return [i,j];
+        }
+      }
+      return null;
+    }
+
+    function primeAt(i,j){
+      marks[i][j]=2; primePos = [i,j];
+      uiLog(`Gắn prime tại (H${i+1}, C${j+1}).`);
+    }
+
+    function findStarInRow(r){
+      for(let j=0;j<n;j++) if(marks[r][j]===1) return j;
+      return -1;
+    }
+
+    function findStarInCol(c){
+      for(let i=0;i<n;i++) if(marks[i][c]===1) return i;
+      return -1;
+    }
+
+    function findPrimeInRow(r){
+      for(let j=0;j<n;j++) if(marks[r][j]===2) return j;
+      return -1;
+    }
+
+    function augmentPathFrom(r0,c0){
+      let path = [[r0,c0]];
+      while(true){
+        const last = path[path.length-1];
+        const starRow = findStarInCol(last[1]);
+        if(starRow===-1) break;
+        path.push([starRow,last[1]]);
+        const primeCol = findPrimeInRow(starRow);
+        path.push([starRow,primeCol]);
+      }
+      for(const [r,c] of path){
+        if(marks[r][c]===1) marks[r][c]=0;
+        else if(marks[r][c]===2) marks[r][c]=1;
+      }
+      uiLog('Tìm augmenting path và lật star/prime theo đường đi.');
+      // clear primes
+      for(let i=0;i<n;i++) for(let j=0;j<n;j++) if(marks[i][j]===2) marks[i][j]=0;
+      primePos = null;
+    }
+
+    function clearCovers(){
+      coveredRows = Array(n).fill(false);
+      coveredCols = Array(n).fill(false);
+    }
+
+    function adjustMatrix(){
+      let mn = Infinity;
+      for(let i=0;i<n;i++){
+        if(coveredRows[i]) continue;
+        for(let j=0;j<n;j++) if(!coveredCols[j]) mn = Math.min(mn, mat[i][j]);
+      }
+      if(!isFinite(mn)) mn = 0;
+      for(let i=0;i<n;i++){
+        for(let j=0;j<n;j++){
+          if(!coveredRows[i] && !coveredCols[j]) mat[i][j]-=mn;
+          if(coveredRows[i] && coveredCols[j]) mat[i][j]+=mn;
+        }
+      }
+      uiLog('Điều chỉnh ma trận với giá trị nhỏ nhất chưa che: '+mn);
+    }
+
+    function countCoveredCols(){ return coveredCols.filter(x=>x).length; }
+
+    function finalize(){
+      let assigns = [];
+      let total = 0;
+      for(let i=0;i<n;i++){
+        for(let j=0;j<n;j++){
+          if(marks[i][j]===1){ assigns.push(`H${i+1} → C${j+1} (chi phí ${matrix[i][j]})`); total+=matrix[i][j]; }
+        }
+      }
+      resultEl.innerHTML = `✔ Tổng chi phí tối ưu = <strong>${total}</strong><br>Phân công:<br>` + (assigns.length? assigns.join('<br>') : '(không có)');
+      uiLog(`<b>Hoàn tất: tổng chi phí = ${total}</b>`);
+      // show stars on original matrix too
+      renderOriginal();
+    }
+
+    // Step-by-step controller (bổ sung che từng bước)
+    function stepForward(){
+      if(phase==='idle'){ uiLog('Chưa khởi tạo. Nhấn Khởi tạo.'); return; }
+
+      if(phase==='row_reduce'){
+        rowReduce(); renderWork(); phase='col_reduce'; return;
+      }
+
+      if(phase==='col_reduce'){
+        colReduce(); renderWork(); phase='star'; return;
+      }
+
+      if(phase==='star'){
+        initialStarZeros();
+        // reset covers and prepare list for stepwise covering
+        clearCovers();
+        prepareCoverColsList();
+        renderWork();
+        if(coverColsList.length>0){ phase='cover_cols_step'; uiLog('Bắt đầu che cột chứa star từng bước.'); }
+        else { phase='check_cover'; uiLog('Không có cột chứa star để che.'); }
+        return;
+      }
+
+      // STEPWISE: che các cột chứa star từng cái một
+      if(phase==='cover_cols_step'){
+        if(coverColsIdx < coverColsList.length){
+          const col = coverColsList[coverColsIdx];
+          coveredCols[col] = true;
+          uiLog(`Che cột C${col+1}.`);
+          coverColsIdx++;
+          renderWork();
+          // if finished, move to check_cover on next click
+          if(coverColsIdx >= coverColsList.length){
+            phase='check_cover';
+            uiLog('Đã che hết các cột có star (hoàn tất bước che).');
+          }
+          return;
+        } else {
+          phase='check_cover';
+          return;
+        }
+      }
+
+      if(phase==='check_cover'){
+        if(countCoveredCols()>=n){
+          uiLog('Số cột được che >= n → có thể phân công tối ưu ngay.');
+          finalize(); phase='done'; renderWork(); return;
+        }
+        uiLog('Chưa đủ cột che → tiếp tục tìm số 0 chưa che.');
+        phase='find_zero'; return;
+      }
+
+      if(phase==='find_zero'){
+        const z = findUncoveredZero();
+        if(!z){
+          uiLog('Không còn số 0 chưa che → cần điều chỉnh ma trận.');
+          phase='adjust'; return;
+        }
+        const [r,c] = z;
+        primeAt(r,c);
+        renderWork();
+        phase='check_row'; return;
+      }
+
+      // when a prime is found in row, if that row has a star, we must cover row and uncover the star column.
+      // We'll do that in two sub-steps to show animation:
+      if(phase==='check_row'){
+        if(!primePos){ uiLog('Lỗi: primePos rỗng'); return; }
+        const [r,c] = primePos;
+        const starCol = findStarInRow(r);
+        if(starCol !== -1){
+          // schedule covering row then uncovering column (two steps)
+          pendingCoverRow = r;
+          pendingUncoverCol = starCol;
+          coverRowSub = 0;
+          phase = 'cover_row_uncover_col';
+          uiLog(`Dòng H${r+1} có star ở C${starCol+1} → sẽ cover hàng rồi uncover cột (từng bước).`);
+          return;
+        } else {
+          uiLog(`Dòng H${r+1} không có star → bắt đầu augmenting path.`);
+          phase='augment'; return;
+        }
+      }
+
+      // two-step: first cover the row, then uncover the star's column
+      if(phase==='cover_row_uncover_col'){
+        if(pendingCoverRow === null || pendingUncoverCol === null){ uiLog('Lỗi trạng thái cover_row_uncover_col'); phase='find_zero'; return; }
+        if(coverRowSub === 0){
+          coveredRows[pendingCoverRow] = true;
+          uiLog(`Cover hàng H${pendingCoverRow+1}.`);
+          coverRowSub = 1;
+          renderWork();
+          return;
+        } else {
+          // sub = 1 -> uncover the star's column
+          coveredCols[pendingUncoverCol] = false;
+          uiLog(`Uncover cột C${pendingUncoverCol+1}.`);
+          // reset pending
+          pendingCoverRow = null; pendingUncoverCol = null; coverRowSub = 0;
+          renderWork();
+          phase='find_zero'; // continue searching for next uncovered zero
+          return;
+        }
+      }
+
+      if(phase==='adjust'){
+        adjustMatrix();
+        renderWork();
+        // after adjust, continue finding uncovered zeros
+        phase='find_zero'; return;
+      }
+
+      if(phase==='augment'){
+        if(!primePos){ uiLog('Lỗi: không có prime để tạo augmenting path'); phase='find_zero'; return; }
+        const [r,c] = primePos;
+        augmentPathFrom(r,c);
+        // after augmenting, clear covers and re-cover columns with stars stepwise
+        clearCovers();
+        prepareCoverColsList();
+        renderWork();
+        if(coverColsList.length>0){ phase='cover_cols_step'; uiLog('Sau augment: bắt đầu che lại các cột chứa star từng bước.'); }
+        else { phase='check_cover'; }
+        return;
+      }
+
+      if(phase==='done'){
+        uiLog('Đã hoàn tất. Nhấn Khởi tạo để chạy lại.');
+        return;
+      }
+    }
+
+    // UI bindings
+    document.getElementById('initBtn').addEventListener('click', ()=>{ init(); });
+    document.getElementById('randBtn').addEventListener('click', ()=>{
+      const size = parseInt(document.getElementById('nInput').value)||4;
+      const lines = [];
+      for(let i=0;i<size;i++){
+        const row = Array.from({length:size}, ()=>Math.floor(5+Math.random()*45));
+        lines.push(row.join(' '));
+      }
+      document.getElementById('inputMatrix').value = lines.join('\n');
+      init();
+    });
+    document.getElementById('stepBtn').addEventListener('click', ()=>{ stepForward(); });
+
+    document.getElementById('fullBtn').addEventListener('click', ()=>{
+      // run until done with short delay between internal steps
+      const run = ()=>{ if(phase!=='done'){ stepForward(); setTimeout(run, 160); } };
+      run();
+    });
+
+    document.getElementById('resetBtn').addEventListener('click', ()=>{
+      document.getElementById('inputMatrix').value = '48 30 47\n29 29 23\n29 45 40';
+      init();
+    });
+
+    document.getElementById('autoBtn').addEventListener('click', ()=>{
+      if(autoTimer){ clearInterval(autoTimer); autoTimer = null; document.getElementById('autoBtn').textContent = 'Chạy tự động'; return; }
+      autoTimer = setInterval(()=>{ if(phase==='done'){ clearInterval(autoTimer); autoTimer=null; document.getElementById('autoBtn').textContent='Chạy tự động'; } else stepForward(); }, 600);
+      document.getElementById('autoBtn').textContent = 'Dừng';
+    });
+
+    document.getElementById('exportBtn').addEventListener('click', ()=>{
+      let assigns = [];
+      let total = 0;
+      for(let i=0;i<n;i++) for(let j=0;j<n;j++) if(marks[i][j]===1){ assigns.push(`H${i+1}->C${j+1}`); total += matrix[i][j]; }
+      const blob = new Blob([['Ma trận gốc:'].join('\n'), matrix.map(r=>r.join('\t')).join('\n'), '\nKết quả:', assigns.join(', '), '\nTổng=' + total].join('\n'), {type:'text/plain'});
+      const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = 'ketqua_hungarian.txt'; a.click(); URL.revokeObjectURL(url);
+    });
+
+    // Initialize default
+    init();
+  </script>
+</body>
+</html>
